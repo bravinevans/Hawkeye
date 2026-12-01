@@ -224,13 +224,13 @@ class HawkeyeHelperPanel(Gtk.Box):
         api_key = load_api_key()
         ai_cfg = self.config.get("ai", {})
         api_url = ai_cfg.get("api_url", "https://openrouter.ai/api/v1/chat/completions").strip()
-        model = ai_cfg.get("model", "google/gemini-2.0-flash-exp:free").strip()
+        model = ai_cfg.get("model", "gemini-3.5-flash-lite").strip()
 
         if not api_key and "localhost" not in api_url and "127.0.0.1" not in api_url:
             return [
                 {
                     "title": "API Key Required for Helper AI",
-                    "explanation": "Hawkeye does not ship with a shared key. Open API Setup above and paste your free or paid OpenRouter, Groq, Gemini, OpenAI, or local Ollama endpoint.",
+                    "explanation": "Hawkeye does not ship with a shared key. Open Edit Key / API Setup above and paste your free or paid Gemini, OpenRouter, Groq, OpenAI, or local Ollama endpoint.",
                     "command": "",
                 }
             ]
@@ -241,50 +241,63 @@ class HawkeyeHelperPanel(Gtk.Box):
             '[{"title": "Short heading", "explanation": "Clear answer or code explanation", "command": "Optional runnable shell command or heredoc file edit, or empty string if conversational"}]. '
             "When asked to write or edit a file, provide a clean shell command (e.g. cat << 'EOF' > file or python -c ...) in 'command' so the user can inject or run it directly in their terminal."
         )
-        body_obj = {
-            "model": model,
-            "messages": [
-                {"role": "system", "content": sys_prompt},
-                {"role": "user", "content": query},
-            ],
-            "temperature": 0.2,
-            "max_tokens": 700,
-        }
-        if "generativelanguage.googleapis.com" in api_url:
-            body_obj["reasoning_effort"] = "none"
-        payload = json.dumps(body_obj).encode("utf-8")
 
         headers = {"Content-Type": "application/json"}
         if api_key:
             headers["Authorization"] = f"Bearer {api_key}"
 
-        req = urllib.request.Request(api_url, data=payload, headers=headers)
-        try:
-            with urllib.request.urlopen(req, timeout=45) as resp:
-                data = json.loads(resp.read().decode("utf-8"))
-                content = data["choices"][0]["message"]["content"].strip()
-                content = re.sub(r"^```(?:json)?\s*|\s*```$", "", content)
-                parsed = json.loads(content)
-                if isinstance(parsed, list) and parsed:
-                    return parsed
-        except urllib.error.HTTPError as exc:
-            body = ""
+        candidates = [model]
+        if "generativelanguage.googleapis.com" in api_url:
+            for fb in ("gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.8-flash"):
+                if fb not in candidates:
+                    candidates.append(fb)
+
+        last_err = ""
+        for cand_model in candidates:
+            body_obj = {
+                "model": cand_model,
+                "messages": [
+                    {"role": "system", "content": sys_prompt},
+                    {"role": "user", "content": query},
+                ],
+                "temperature": 0.2,
+                "max_tokens": 700,
+            }
+            payload = json.dumps(body_obj).encode("utf-8")
+            req = urllib.request.Request(api_url, data=payload, headers=headers)
             try:
-                body = exc.read().decode("utf-8", errors="replace")[:300]
-            except Exception:
-                pass
+                with urllib.request.urlopen(req, timeout=45) as resp:
+                    data = json.loads(resp.read().decode("utf-8"))
+                    content = data["choices"][0]["message"]["content"].strip()
+                    content = re.sub(r"^```(?:json)?\s*|\s*```$", "", content)
+                    parsed = json.loads(content)
+                    if isinstance(parsed, list) and parsed:
+                        return parsed
+            except urllib.error.HTTPError as exc:
+                body = ""
+                try:
+                    body = exc.read().decode("utf-8", errors="replace")[:300]
+                except Exception:
+                    pass
+                last_err = f"HTTP {exc.code} from {api_url} (model: {cand_model}). {body}"
+                if exc.code in (429, 503):
+                    continue
+                return [
+                    {
+                        "title": "Helper Request Error",
+                        "explanation": last_err,
+                        "command": "",
+                    }
+                ]
+            except Exception as exc:
+                last_err = f"Could not reach AI provider: {exc}. Verify your API key, endpoint URL, and model name in Edit Key / API Setup."
+                break
+
+        if last_err:
             return [
                 {
                     "title": "Helper Request Error",
-                    "explanation": f"HTTP {exc.code} from {api_url} (model: {model}). {body}",
-                    "command": "",
-                }
-            ]
-        except Exception as exc:
-            return [
-                {
-                    "title": "Helper Request Error",
-                    "explanation": f"Could not reach AI provider: {exc}. Verify your API key, endpoint URL, and model name in Edit Key / API Setup.",
+                    "explanation": last_err,
                     "command": "",
                 }
             ]
