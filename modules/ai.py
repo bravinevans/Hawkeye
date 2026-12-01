@@ -22,10 +22,11 @@ PROVIDER_PRESETS = [
 class HawkeyeHelperPanel(Gtk.Box):
     """Full AI Coding, File-Editing & Shell Assistant (BYOK)."""
 
-    def __init__(self, on_inject_command, on_save_ai_config, config: dict | None = None, full_page: bool = False):
+    def __init__(self, on_inject_command, on_save_ai_config, config: dict | None = None, full_page: bool = False, get_terminal_context=None):
         super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=12)
         self.on_inject_command = on_inject_command
         self.on_save_ai_config = on_save_ai_config
+        self.get_terminal_context = get_terminal_context
         self.config = config or {}
         self.full_page = full_page
         has_key = bool(load_api_key())
@@ -246,6 +247,24 @@ class HawkeyeHelperPanel(Gtk.Box):
         if api_key:
             headers["Authorization"] = f"Bearer {api_key}"
 
+        user_prompt = query
+        if callable(self.get_terminal_context):
+            try:
+                ctx = self.get_terminal_context() or {}
+                cwd = ctx.get("cwd", "")
+                running = ctx.get("running", "")
+                screen = (ctx.get("screen") or "")[-3500:]
+                if cwd or running or screen:
+                    user_prompt = (
+                        f"Active Terminal Context:\n"
+                        f"- Working Directory: {cwd}\n"
+                        f"- Foreground Process: {running}\n"
+                        f"- Recent Terminal Output:\n```\n{screen}\n```\n\n"
+                        f"User Request: {query}"
+                    )
+            except Exception:
+                user_prompt = query
+
         candidates = [model]
         if "generativelanguage.googleapis.com" in api_url:
             for fb in ("gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.8-flash"):
@@ -258,7 +277,7 @@ class HawkeyeHelperPanel(Gtk.Box):
                 "model": cand_model,
                 "messages": [
                     {"role": "system", "content": sys_prompt},
-                    {"role": "user", "content": query},
+                    {"role": "user", "content": user_prompt},
                 ],
                 "temperature": 0.2,
                 "max_tokens": 700,

@@ -325,6 +325,46 @@ class HawkeyeTerminal(Gtk.Box):
         else:
             self.spawn_shell()
 
+    def get_terminal_context(self, max_lines: int = 80) -> dict:
+        cwd = self.get_current_cwd()
+        running_cmd = "idle (shell)"
+        pty = self.vte.get_pty()
+        if pty and self.child_pid > 0:
+            try:
+                fg_pgid = os.tcgetpgrp(pty.get_fd())
+                if fg_pgid > 0 and fg_pgid != self.child_pid:
+                    raw = Path(f"/proc/{fg_pgid}/cmdline").read_bytes()
+                    parts = [x.decode("utf-8", errors="replace") for x in raw.split(b"\x00") if x]
+                    if parts:
+                        running_cmd = " ".join(parts)
+            except Exception:
+                pass
+
+        screen_text = ""
+        try:
+            adj = self.vte.get_vadjustment()
+            end_row = int(adj.get_value() + adj.get_page_size()) if adj else int(self.vte.get_row_count())
+            start_row = max(0, end_row - max_lines)
+            if hasattr(self.vte, "get_text_range_format"):
+                res = self.vte.get_text_range_format(Vte.Format.TEXT, start_row, 0, end_row, -1)
+                screen_text = res[0] if isinstance(res, tuple) else (res or "")
+            elif hasattr(self.vte, "get_text_format"):
+                res = self.vte.get_text_format(Vte.Format.TEXT)
+                screen_text = res[0] if isinstance(res, tuple) else (res or "")
+        except Exception:
+            screen_text = ""
+
+        lines = [ln.rstrip() for ln in screen_text.splitlines()]
+        while lines and not lines[-1]:
+            lines.pop()
+        tail = "\n".join(lines[-max_lines:])
+
+        return {
+            "cwd": cwd,
+            "running": running_cmd,
+            "screen": tail,
+        }
+
     def focus_terminal(self) -> None:
         self.vte.grab_focus()
 

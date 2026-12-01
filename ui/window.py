@@ -121,6 +121,7 @@ class HawkeyeWindow(Gtk.ApplicationWindow):
             on_save_ai_config=self._save_ai_config,
             config=self.config,
             full_page=True,
+            get_terminal_context=self._get_active_terminal_context,
         )
         self.stack.add_named(self.helper_page, "assistant")
 
@@ -144,6 +145,7 @@ class HawkeyeWindow(Gtk.ApplicationWindow):
             on_save_ai_config=self._save_ai_config,
             config=self.config,
             full_page=False,
+            get_terminal_context=self._get_active_terminal_context,
         )
         self.helper_drawer.set_visible(False)
         body_box.append(self.helper_drawer)
@@ -373,6 +375,35 @@ class HawkeyeWindow(Gtk.ApplicationWindow):
             f'[ai]\napi_url = "{api_url}"\nmodel = "{model}"\n'
         )
         user_cfg_path.write_text(toml_text, encoding="utf-8")
+
+    def _get_active_terminal_context(self) -> dict:
+        for attr in ("active_terminal", "current_terminal", "terminal", "term_view", "term_panel"):
+            term = getattr(self, attr, None)
+            if term and hasattr(term, "get_terminal_context"):
+                return term.get_terminal_context()
+        stack = getattr(self, "stack", None)
+        if stack and hasattr(stack, "get_child_by_name"):
+            term_page = stack.get_child_by_name("terminal")
+            if term_page and hasattr(term_page, "get_terminal_context"):
+                return term_page.get_terminal_context()
+            def _walk(w):
+                if hasattr(w, "get_terminal_context"):
+                    return w.get_terminal_context()
+                for child_fn in ("get_child", "get_first_child"):
+                    fn = getattr(w, child_fn, None)
+                    if callable(fn):
+                        c = fn()
+                        while c is not None:
+                            got = _walk(c)
+                            if got:
+                                return got
+                            c = c.get_next_sibling() if hasattr(c, "get_next_sibling") else None
+                return None
+            if term_page is not None:
+                found = _walk(term_page)
+                if found:
+                    return found
+        return {}
 
     def inject_command_into_terminal(self, command: str, execute: bool = False) -> None:
         self.navigate_to("terminal")
