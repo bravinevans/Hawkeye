@@ -67,3 +67,39 @@ Hawkeye does not ship with a shared or hardcoded API key. Everything in the term
 ## License
 
 MIT — see [LICENSE](LICENSE) for details.
+
+## Architecture
+
+
+## Architecture
+
+```mermaid
+flowchart TD
+    UI["GTK4 Main Window & Sidebar"] --> Term["VTE Terminal Engine (core/terminal.py)"]
+    UI --> Helper["Helper Studio / Drawer (modules/ai.py)"]
+    UI --> Themes["Theme & CSS Engine (themes/engine.py)"]
+
+    Term --> Shell["PTY / Bash Shell"]
+    Term --> Clip["Gdk Async Clipboard & Context Menu"]
+
+    Helper --> Keyring["System Keyring / Secure Storage (core/secrets.py)"]
+    Helper --> LLM["OpenAI-Compatible Client (/chat/completions)"]
+    Helper -->|Inject / Type & Run| Term
+
+    LLM --> Providers["Gemini · Groq · OpenRouter · Mistral · Cerebras · GitHub Models · OpenAI · Ollama"]
+```
+
+## Supported BYOK AI Providers & Models
+
+Hawkeye uses a standard OpenAI-compatible `/chat/completions` client, so any provider exposing a `/v1/chat/completions` endpoint works out of the box.
+
+| Provider | Endpoint URL | Working Free / Low-Cost Models | Limits & Notes |
+| :--- | :--- | :--- | :--- |
+| **Groq** | `https://api.groq.com/openai/v1/chat/completions` | `openai/gpt-oss-20b`, `openai/gpt-oss-120b` | Fast inference (30 RPM / 1,000 RPD free, no card required); ideal for terminal helper queries. |
+| **OpenRouter** | `https://openrouter.ai/api/v1/chat/completions` | `openrouter/free` or active `:free` models | Single key routes across 25+ free models (20 RPM, 50 RPD free); `openrouter/free` avoids 404s when individual models rotate. |
+| **Google AI Studio** | `https://generativelanguage.googleapis.com/v1beta/openai/chat/completions` | `gemini-3.5-flash-lite`, `gemini-3.1-flash-lite`, `gemini-3.8-flash`, `gemini-4-hydrogen` | Free tier (5–15 RPM, 20–500 RPD); includes automatic 429/503 model fallback. |
+| **Mistral** | `https://api.mistral.ai/v1/chat/completions` | `codestral-latest`, `mistral-small-latest` | Free Experiment tier (~1B tokens/month, no card); strong for shell and code generation. |
+| **Cerebras** | `https://api.cerebras.ai/v1/chat/completions` | `llama-3.3-70b`, `qwen-3-32b` | High-speed inference on a permanent free tier (30 RPM, ~1M tokens/day). |
+| **GitHub Models** | `https://models.inference.ai.azure.com/chat/completions` | `gpt-4o-mini`, `Phi-4`, `Llama-3.3-70B-Instruct` | Uses a standard GitHub Personal Access Token (15 RPM, 150–1,000 RPD free). |
+| **OpenAI** | `https://api.openai.com/v1/chat/completions` | `gpt-6-luna`, `gpt-4o-mini` | Paid API tier. |
+| **Ollama (Local)** | `http://localhost:11434/v1/chat/completions` | `qwen2.5-coder:3b`, `llama3.2:3b` | 100% offline/local execution. |
