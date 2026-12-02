@@ -71,7 +71,6 @@ MIT — see [LICENSE](LICENSE) for details.
 ## Architecture
 
 
-## Architecture
 
 ```mermaid
 flowchart TD
