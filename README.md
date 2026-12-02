@@ -103,3 +103,7 @@ Hawkeye uses a standard OpenAI-compatible `/chat/completions` client, so any pro
 | **GitHub Models** | `https://models.inference.ai.azure.com/chat/completions` | `gpt-4o-mini`, `Phi-4`, `Llama-3.3-70B-Instruct` | Uses a standard GitHub Personal Access Token (15 RPM, 150–1,000 RPD free). |
 | **OpenAI** | `https://api.openai.com/v1/chat/completions` | `gpt-6-luna`, `gpt-4o-mini` | Paid API tier. |
 | **Ollama (Local)** | `http://localhost:11434/v1/chat/completions` | `qwen2.5-coder:3b`, `llama3.2:3b` | 100% offline/local execution. |
+
+## Release Report
+
+See [RELEASE_REPORT.md](RELEASE_REPORT.md) for the `v1.0.0` release summary and maintenance baseline maintained by `bravinevans`.
